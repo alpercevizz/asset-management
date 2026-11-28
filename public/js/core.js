@@ -350,7 +350,7 @@ async function loadAiProviderInfo() {
   }
 }
 
-const ROLE_LABEL = { admin: 'Yönetici', it: 'BT Ekibi', approver: 'Onaylayıcı' };
+const ROLE_LABEL = { admin: 'Yönetici', it: 'BT Ekibi', approver: 'Onaylayıcı', viewer: 'Demo · Salt görüntüleme' };
 
 function userInitials(name) {
   const parts = String(name || '').trim().split(/[\s._\-@]+/).filter(Boolean);
@@ -382,6 +382,9 @@ async function loadCurrentUser() {
     }
     state.role = data.role;
     rolUygula(data.role);
+    // Demo ziyaretçisi: ekranda kalıcı "salt görüntüleme" işareti (yazma
+    // denemeleri sunucuda zaten reddedilir; bu, neden reddedildiğini baştan söyler).
+    document.body.classList.toggle('demo-viewer', data.role === 'viewer');
   } catch (_) { /* sessizce geç */ }
 }
 

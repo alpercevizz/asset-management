@@ -174,6 +174,7 @@ const { authenticate, authenticateAsync, findUser, publicUser, hasRole } = requi
 const SESSION_MS  = 8 * 60 * 60 * 1000;       // 8 saat (varsayılan oturum)
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // 30 gün ("Beni hatırla" işaretliyse)
 const COOKIE_NAME = 'am_session';
+const DEMO_ROLE   = 'viewer';                     // demo ziyaretçisi: salt görüntüleme (bkz. /api/demo/login)
 
 /* Oturum çerezi bayrakları. `Secure` yalnız istek HTTPS ise eklenir:
    - Canlıda site HTTPS-only (HSTS açık) → çerez asla düz HTTP'de gitmesin,
@@ -227,7 +228,9 @@ function isAuthed(req) { return !!getSession(req); }
 // İstekteki oturum kullanıcısı (tam kayıt, parolasız) veya null
 function currentUser(req) {
   const s = getSession(req);
-  return s ? (publicUser(findUser(s.u)) || { username: s.u, role: s.r }) : null;
+  if (!s) return null;
+  // Depoda kaydı olmayan oturum (ör. demo ziyaretçisi) token'daki {u, r}'ye düşer.
+  return publicUser(findUser(s.u)) || { username: s.u, role: s.r, display: s.r === DEMO_ROLE ? 'Demo Ziyaretçi' : undefined };
 }
 // Rol koruması middleware
 function requireRole(...roles) {
@@ -262,6 +265,21 @@ app.post('/api/login', async (req, res) => {
     if (wantsHtml(req)) return res.redirect('/login?err=2');
     return res.status(503).json({ error: 'Kimlik doğrulama servisine ulaşılamadı' });
   }
+});
+
+/* ─── Demo ziyaretçisi (yalnız DEMO_MODE=true) ─────────────────────────────────
+   Satış/tanıtım demosunda giriş ekranındaki "Demoyu incele" düğmesi. Ziyaretçi
+   depoda KAYDI OLMAYAN, oturuma özel 'viewer' rolüyle girer: her şeyi görür,
+   hiçbir şeyi değiştiremez (aşağıdaki viewer koruması + requireRole). Gerçek
+   kurulumda (DEMO_MODE yok) bu uçlar 404 döner, düğme hiç görünmez. */
+const DEMO_MODE = String(process.env.DEMO_MODE || '').toLowerCase() === 'true';
+app.get('/api/demo/info', (req, res) => res.json({ enabled: DEMO_MODE }));
+app.post('/api/demo/login', (req, res) => {
+  if (!DEMO_MODE) return res.status(404).json({ error: 'Bulunamadı' });
+  const ziyaretci = { username: 'demo', role: DEMO_ROLE };
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=${makeToken(ziyaretci, SESSION_MS)}; Max-Age=${SESSION_MS / 1000}; ${cerezBayraklari(req)}`);
+  if (wantsHtml(req)) return res.redirect('/');
+  return res.json({ success: true, user: { username: 'demo', display: 'Demo Ziyaretçi', role: DEMO_ROLE } });
 });
 
 app.post('/api/logout', (req, res) => {
@@ -375,11 +393,23 @@ app.get(['/', '/index.html'], requirePage, (req, res) => panelGonder(res));
    agent/tools/register-token.js) — telefon oturum acamiyor, jeton onun yerine
    geciyor. '/register/bulk' LISTEDEN CIKARILDI: yalnizca girisli panelden
    cagriliyor, public olmasi icin hicbir sebep yoktu. */
-const PUBLIC_API = new Set(['/login', '/logout', '/health', '/webhook', '/register', '/licenses/sync', '/qr', '/lifecycle/approve', '/register/bulk/confirm']);
+const PUBLIC_API = new Set(['/login', '/logout', '/health', '/webhook', '/register', '/licenses/sync', '/qr', '/lifecycle/approve', '/register/bulk/confirm', '/demo/info', '/demo/login']);
 app.use('/api', (req, res, next) => {
   if (PUBLIC_API.has(req.path)) return next();
   if (isAuthed(req)) return next();
   return res.status(401).json({ error: 'Oturum gerekli', code: 'UNAUTHORIZED' });
+});
+
+/* Demo ziyaretçisi SALT OKUR. Rol kontrolü olmayan bir yazma ucu kalmış olsa
+   bile buradan geçemez: GET/HEAD dışındaki her istek reddedilir. İzinli liste
+   yalnız veri değiştirmeyen POST'lar (çıkış, sohbet — ajanın araçlarının hepsi
+   okuma — ve rapor yorumu üretimi). */
+const VIEWER_POST_IZINLI = new Set(['/logout', '/chat', '/reports/ai-comment']);
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const s = getSession(req);
+  if (!s || s.r !== DEMO_ROLE || VIEWER_POST_IZINLI.has(req.path)) return next();
+  return res.status(403).json({ error: 'Demo modunda değişiklik yapılamaz — bu hesap salt görüntüleme içindir.', code: 'DEMO_READONLY' });
 });
 
 /* HTML parçaları TEK BAŞINA servis edilmez: bunlar panelin gövde parçaları,

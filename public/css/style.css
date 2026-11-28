@@ -865,6 +865,16 @@ body.sidebar-collapsed .sidebar-footer { padding: 14px 0 0; }
    seçenekleri kartın içine hapsediyordu — Yaşam Döngüsü formu). Listeyi alttaki
    kartların üstüne çıkarmak için z-index. */
 .card:has(.tsel.open) { overflow: visible; position: relative; z-index: 20; }
+
+/* Demo ziyaretçisi (viewer) — üstte kalıcı, sakin bir işaret */
+body.demo-viewer::after {
+  content: 'Demo modu · örnek veriler · salt görüntüleme';
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 900;
+  font-size: 12px; font-weight: 700; letter-spacing: .01em; white-space: nowrap;
+  color: var(--accent); background: var(--bg-card); border: 1px dashed var(--accent);
+  border-radius: var(--radius-pill); padding: 6px 14px; box-shadow: var(--shadow-sm); pointer-events: none;
+}
+body.tv-full.demo-viewer::after { display: none; }   /* duvar ekranını kirletmesin */
 .card-header {
   display: flex; align-items: center; justify-content: space-between;
   padding: 18px 22px; border-bottom: 1px solid var(--border);

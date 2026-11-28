@@ -28,7 +28,15 @@ docker compose -f docker-compose.demo.yml up -d --build
 Yönlendirme olmazsa (host-modu Traefik bazen ağ IP'sini seçemez) tek satır eklenir:
 `traefik.docker.network=assetman-demo_default` — gerekirse söyle, eklerim.
 
-## Giriş
+## Ziyaretçi girişi ("Demoyu incele")
+Demo `DEMO_MODE=true` ile çalışır: giriş ekranında **"Demoyu incele"** düğmesi
+çıkar. Ziyaretçi hesap gerektirmeden **salt görüntüleme** (`viewer`) oturumu açar:
+tüm sayfaları ve verileri görür, hiçbir şeyi değiştiremez (sunucu GET dışındaki
+her isteği `DEMO_READONLY` ile reddeder; yalnız sohbet, rapor yorumu ve çıkış
+serbest). Gerçek kurulumda `DEMO_MODE` tanımlı değildir → düğme görünmez,
+`/api/demo/login` 404 döner (bkz. `test/demo.test.js`).
+
+## Yönetici girişi
 - **URL:** https://assetmandemo.alperceviz.com
 - **Kullanıcı:** `admin`
 - **Parola:** `AssetManDemo2026` (değiştirmek için deploy öncesi `.env`'ye `DEMO_PASSWORD=...` ekle)
