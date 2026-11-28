@@ -61,6 +61,7 @@ async function sunucuBaslat(port, demo) {
       APP_PASSWORD: 'admin123', SUPPRESS_PASSWORD_LOG: '1', DISABLE_LOGIN_RATE_LIMIT: 'true',
       NOTIFY_ENABLED: 'false', SNMP_ENABLED: 'false',
       DEMO_MODE: demo ? 'true' : '',
+      DEMO_AI_IP_LIMIT: '4',   // hız sınırı testi için düşük
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -99,6 +100,16 @@ test('DEMO: gerçek kurulumda demo girişi 404 döner ve oturum VERMEZ (arka kap
   const r = await istek(GERCEK_PORT, '/api/demo/login', { method: 'POST', body: {} });
   assert.equal(r.durum, 404);
   assert.equal(r.basliklar['set-cookie'], undefined, 'oturum çerezi verilmemeli');
+});
+
+/* İki test sunucusu BİLEREK aynı SESSION_SECRET'ı paylaşıyor: demo ile gerçek
+   kurulumun ortak .env kullandığı en kötü durum. Demoda alınan viewer çerezi
+   gerçek sitede veri okumaya yaramamalı. */
+test('DEMO: demoda alınan viewer çerezi gerçek kurulumda GEÇERSİZ (ortak anahtar olsa bile)', async () => {
+  for (const yol of ['/api/assets', '/api/me', '/api/stats']) {
+    const r = await istek(GERCEK_PORT, yol, { cookie: viewerCerez });
+    assert.equal(r.durum, 401, `${yol} gerçek kurulumda viewer çereziyle 401 dönmeli (durum ${r.durum})`);
+  }
 });
 
 test('DEMO: viewer oturumu demo ziyaretçisi olarak tanınır', async () => {
@@ -144,4 +155,15 @@ test('DEMO: viewer koruması gerçek kullanıcıları ETKİLEMEZ (admin yazabili
   const admin = (g.basliklar['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
   const r = await istek(DEMO_PORT, '/api/settings/thresholds', { method: 'PUT', body: { LOW_RAM_GB: 8 }, cookie: admin });
   assert.notEqual(r.durum, 403, 'admin demo kurulumunda da yazabilmeli');
+});
+
+// EN SONDA: AI kotasını tüketir (önceki testlerin AI çağrılarını etkilemesin)
+test('DEMO: anonim AI kullanımı hız sınırına takılır', async () => {
+  let sinir = false;
+  for (let i = 0; i < 6 && !sinir; i++) {
+    const r = await istek(DEMO_PORT, '/api/reports/ai-comment', { method: 'POST', body: {}, cookie: viewerCerez });
+    if (r.durum === 429) { sinir = true; assert.equal(r.json.code, 'DEMO_AI_LIMIT'); }
+    else assert.equal(r.durum, 200);
+  }
+  assert.ok(sinir, 'sınır aşıldığında 429 dönmeli');
 });

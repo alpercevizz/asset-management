@@ -42,6 +42,13 @@ services:
       OLLAMA_KEEP_ALIVE: "30m"
       SEED_DEMO: "true"                            # yaşam döngüsü + zimmet boot seed'i açık
       DEMO_MODE: "true"                            # girişte "Demoyu incele" (salt görüntüleme) düğmesi
+      # Demo, gerçek kurulumla AYNI imza anahtarını kullanmamalı: .env'de sır
+      # tanımlıysa env_file onu buraya da taşırdı ve demoda alınan bir oturum
+      # çerezi gerçek sitede geçerli olurdu. Boş bırakınca sunucu demo'nun KENDİ
+      # volume'unda (data/secrets.json) ayrı güçlü sırlar üretir.
+      SESSION_SECRET: ""
+      CHAIN_SECRET: ""
+      WORM_SECRET: ""
       APP_PASSWORD: "${DEMO_PASSWORD:-AssetManDemo2026}"   # demo giriş parolası (admin)
       NOTIFY_ENABLED: "false"                      # demo dışarı bildirim ATMAZ
       SNMP_ENABLED: "false"                        # demo ağ taraması YAPMAZ

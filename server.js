@@ -223,7 +223,14 @@ function parseCookies(req) {
   });
   return out;
 }
-function getSession(req) { return verifyToken(parseCookies(req)[COOKIE_NAME]); }
+function getSession(req) {
+  const s = verifyToken(parseCookies(req)[COOKIE_NAME]);
+  /* Demo ziyaretçisi oturumu YALNIZ demo kurulumunda geçerli. Demo ile gerçek
+     kurulum aynı SESSION_SECRET'ı paylaşsa bile (ör. ortak .env), demoda alınan
+     bir viewer çerezi gerçek sitede hiçbir işe yaramaz. */
+  if (s && s.r === DEMO_ROLE && !DEMO_MODE) return null;
+  return s;
+}
 function isAuthed(req) { return !!getSession(req); }
 // İstekteki oturum kullanıcısı (tam kayıt, parolasız) veya null
 function currentUser(req) {
@@ -405,10 +412,35 @@ app.use('/api', (req, res, next) => {
    yalnız veri değiştirmeyen POST'lar (çıkış, sohbet — ajanın araçlarının hepsi
    okuma — ve rapor yorumu üretimi). */
 const VIEWER_POST_IZINLI = new Set(['/logout', '/chat', '/reports/ai-comment']);
+
+/* Anonim demo ziyaretçileri AI uçlarını (küçük VPS'teki yerel model) tüketmesin:
+   IP başına + TOPLAM pencere sınırı. X-Forwarded-For istemcice taklit
+   edilebildiği için yalnız IP başına sınır yetmez; toplam sınır onu da kapatır. */
+const DEMO_AI_PENCERE_MS = 10 * 60 * 1000;
+const DEMO_AI_IP_SINIR = Number(process.env.DEMO_AI_IP_LIMIT || 20);
+const DEMO_AI_TOPLAM_SINIR = Number(process.env.DEMO_AI_TOTAL_LIMIT || 150);
+const _demoAiIp = new Map();     // ip → zaman damgaları
+let _demoAiToplam = [];
+function _demoAiIzinVer(req) {
+  const simdi = Date.now(), esik = simdi - DEMO_AI_PENCERE_MS;
+  _demoAiToplam = _demoAiToplam.filter((t) => t > esik);
+  const ip = String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '').split(',')[0].trim();
+  const liste = (_demoAiIp.get(ip) || []).filter((t) => t > esik);
+  if (liste.length >= DEMO_AI_IP_SINIR || _demoAiToplam.length >= DEMO_AI_TOPLAM_SINIR) { _demoAiIp.set(ip, liste); return false; }
+  liste.push(simdi); _demoAiToplam.push(simdi); _demoAiIp.set(ip, liste);
+  if (_demoAiIp.size > 5000) _demoAiIp.clear();   // bellek tavanı (saldırı altında büyümesin)
+  return true;
+}
+
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD') return next();
   const s = getSession(req);
-  if (!s || s.r !== DEMO_ROLE || VIEWER_POST_IZINLI.has(req.path)) return next();
+  if (!s || s.r !== DEMO_ROLE) return next();
+  if (req.path === '/chat' || req.path === '/reports/ai-comment') {
+    if (!_demoAiIzinVer(req)) return res.status(429).json({ error: 'Demo AI kullanım sınırına ulaşıldı. Birkaç dakika sonra tekrar deneyin.', code: 'DEMO_AI_LIMIT' });
+    return next();
+  }
+  if (VIEWER_POST_IZINLI.has(req.path)) return next();
   return res.status(403).json({ error: 'Demo modunda değişiklik yapılamaz — bu hesap salt görüntüleme içindir.', code: 'DEMO_READONLY' });
 });
 
