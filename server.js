@@ -35,7 +35,14 @@ async function initDataLayer() {
     try {
       const fs = require('fs');
       const seedPath = require('path').join(__dirname, 'data', 'lifecycle-log.json');
-      if (fs.existsSync(seedPath)) {
+      if (String(process.env.DEMO_MODE || '').toLowerCase() === 'true') {
+        // Demo kurulumu: geçmişi demodaki GERÇEK cihazlardan, tutarlı üret
+        // (eski tohum dosyası imaja girmiyor ve cihazlarla eşleşmiyordu).
+        const tumu = (await getAllAssets({ size: 500 })).results || [];
+        const olaylar = require('./agent/tools/lifecycle-demo').demoYasamDongusuOlaylari(tumu);
+        const r = await lifecycleModule.seedFromJson(olaylar);
+        if (!r.skipped) console.log('[seed] Demo yaşam döngüsü geçmişi üretildi:', r.count, 'olay');
+      } else if (fs.existsSync(seedPath)) {
         const raw = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
         const events = Array.isArray(raw) ? raw : (raw.events || []);
         const r = await lifecycleModule.seedFromJson(events);
