@@ -194,45 +194,142 @@ async function loadGeoTable() {
   }
 }
 
-function geoPrompt(ad, mevcut) {
-  const v = prompt(
-    `"${ad}" için koordinat\n\nEnlem, Boylam biçiminde girin (ör. 41.01, 28.98).\n` +
-    `Bir haritadan (OpenStreetMap/Google Maps) sağ tıkla kopyalayabilirsiniz.`,
-    mevcut ? `${mevcut.lat}, ${mevcut.lon}` : '');
-  if (v === null) return;
-  const parca = String(v).split(/[,;\s]+/).filter(Boolean);
-  if (parca.length < 2) { toast('İki sayı girin: enlem, boylam', 'hata'); return; }
-  const lat = Number(parca[0].replace(',', '.')), lon = Number(parca[1].replace(',', '.'));
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) { toast('Geçersiz sayı.', 'hata'); return; }
-  const label = prompt('Haritada görünecek kısa ad (boş bırakılabilir):', mevcut?.label || ad) ?? null;
-  geoSave(ad, lat, lon, label);
+/* Koordinat düzenle / sil — native prompt/confirm yerine tema uyumlu modallar
+   (parts/modals/geo.html). Butonlar ilk açılışta bir kez bağlanır. */
+let _geoAd = null, _geoDelAd = null;
+
+function _geoErr(id, msg) { const e = _umEl(id); if (!e) return; e.hidden = !msg; if (msg) e.textContent = msg; }
+function _geoClose() { _umEl('geoModalOverlay')?.classList.remove('open'); }
+function _geoDelClose() { _umEl('geoDeleteOverlay')?.classList.remove('open'); }
+
+/* "41.01, 28.98" / "41,01 28,98" / "41.01;28.98" → [lat, lon]. Tek sayıysa null. */
+function _geoParcala(v) {
+  const s = String(v || '').trim();
+  // Ondalık virgül kullanılmışsa ("41,01 28,98") önce ayırıcıları normalize et
+  const p = /^-?\d+,\d+\s+-?\d+,\d+$/.test(s) ? s.split(/\s+/) : s.split(/\s*[,;]\s*|\s+/);
+  const n = p.filter(Boolean).map(x => Number(x.replace(',', '.')));
+  return n.length === 2 && n.every(Number.isFinite) ? n : null;
 }
 
-async function geoSave(location, lat, lon, label) {
-  try {
-    const r = await fetch('/api/locations/geo', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ location, lat, lon, label }),
+function _geoHaritaGuncelle() {
+  const lat = Number(_umEl('geoLat').value.replace(',', '.'));
+  const lon = Number(_umEl('geoLon').value.replace(',', '.'));
+  const a = _umEl('geoHarita');
+  const gecerli = Number.isFinite(lat) && Number.isFinite(lon) && _umEl('geoLat').value && _umEl('geoLon').value
+    && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+  a.hidden = !gecerli;
+  if (gecerli) a.href = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=13/${lat}/${lon}`;
+}
+
+function _geoBind() {
+  const ov = _umEl('geoModalOverlay');
+  if (ov && !ov.dataset.bound) {
+    ov.dataset.bound = '1';
+    _umEl('geoCancel')?.addEventListener('click', _geoClose);
+    _umEl('geoModalClose')?.addEventListener('click', _geoClose);
+    _umEl('geoSave')?.addEventListener('click', _geoKaydet);
+    ov.addEventListener('click', (e) => { if (e.target === ov) _geoClose(); });
+    // Haritadan kopyalanan "enlem, boylam" çiftini yapıştırınca iki alana böl
+    ['geoLat', 'geoLon'].forEach((id) => _umEl(id)?.addEventListener('paste', (e) => {
+      const ikili = _geoParcala((e.clipboardData || window.clipboardData).getData('text'));
+      if (!ikili) return;
+      e.preventDefault();
+      _umEl('geoLat').value = ikili[0]; _umEl('geoLon').value = ikili[1];
+      _geoErr('geoError', ''); _geoHaritaGuncelle();
+    }));
+    ['geoLat', 'geoLon', 'geoLabel'].forEach((id) => {
+      _umEl(id)?.addEventListener('input', () => { _geoErr('geoError', ''); _geoHaritaGuncelle(); });
+      _umEl(id)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); _geoKaydet(); } });
     });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.detail || j.error);
-    state.locGeo = null;                      // önbelleği düşür → harita tazelensin
-    loadGeoTable();
-    loadImageTable();
-    loadAgents();
-  } catch (err) { toast('Kaydedilemedi: ' + err.message, 'hata'); }
+  }
+  const dov = _umEl('geoDeleteOverlay');
+  if (dov && !dov.dataset.bound) {
+    dov.dataset.bound = '1';
+    _umEl('geoDelCancel')?.addEventListener('click', _geoDelClose);
+    _umEl('geoDeleteClose')?.addEventListener('click', _geoDelClose);
+    _umEl('geoDelConfirm')?.addEventListener('click', _geoSilOnay);
+    dov.addEventListener('click', (e) => { if (e.target === dov) _geoDelClose(); });
+  }
+  if (!document._geoEsc) {
+    document._geoEsc = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (_umEl('geoModalOverlay')?.classList.contains('open')) _geoClose();
+      if (_umEl('geoDeleteOverlay')?.classList.contains('open')) _geoDelClose();
+    });
+  }
 }
 
-async function geoDelete(location) {
-  if (!confirm(`"${location}" koordinatı silinsin mi? Bu lokasyon haritada görünmeyecek.`)) return;
+function geoPrompt(ad, mevcut) {
+  _geoBind();
+  _geoAd = ad;
+  _umEl('geoModalTitle').textContent = mevcut ? 'Koordinat Düzenle' : 'Koordinat Gir';
+  _umEl('geoDesc').innerHTML = `<b>${escapeHtml(ad)}</b> lokasyonunun haritadaki yeri.`;
+  _umEl('geoLat').value = mevcut ? mevcut.lat : '';
+  _umEl('geoLon').value = mevcut ? mevcut.lon : '';
+  _umEl('geoLabel').value = mevcut?.label || '';
+  _umEl('geoLabel').placeholder = ad;
+  _geoErr('geoError', '');
+  _geoHaritaGuncelle();
+  _umEl('geoModalOverlay')?.classList.add('open');
+  setTimeout(() => _umEl('geoLat')?.focus(), 40);
+}
+
+async function _geoKaydet() {
+  const latS = _umEl('geoLat').value.trim(), lonS = _umEl('geoLon').value.trim();
+  // Enlem alanına çift girilmiş olabilir (yapıştırma dışı yazım)
+  const ikili = !lonS ? _geoParcala(latS) : null;
+  const lat = ikili ? ikili[0] : Number(latS.replace(',', '.'));
+  const lon = ikili ? ikili[1] : Number(lonS.replace(',', '.'));
+  if (!latS || (!lonS && !ikili)) return _geoErr('geoError', 'Enlem ve boylam zorunludur.');
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return _geoErr('geoError', 'Enlem ve boylam sayı olmalıdır (ör. 41.01 ve 28.98).');
+  if (Math.abs(lat) > 90) return _geoErr('geoError', 'Enlem −90 ile 90 arasında olmalıdır.');
+  if (Math.abs(lon) > 180) return _geoErr('geoError', 'Boylam −180 ile 180 arasında olmalıdır.');
+  const label = _umEl('geoLabel').value.trim() || null;
+  const btn = _umEl('geoSave'); btn.disabled = true;
   try {
-    const r = await fetch('/api/locations/geo/' + encodeURIComponent(location), { method: 'DELETE' });
-    if (!r.ok) throw new Error((await r.json()).detail || 'silinemedi');
+    await geoSave(_geoAd, lat, lon, label);
+    _geoClose();
+    toast(`"${_geoAd}" koordinatı kaydedildi.`, 'ok');
+  } catch (err) { _geoErr('geoError', err.message); }
+  finally { btn.disabled = false; }
+}
+
+/* Hata fırlatır — çağıran (modal) satır içinde gösterir. */
+async function geoSave(location, lat, lon, label) {
+  const r = await fetch('/api/locations/geo', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ location, lat, lon, label }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.detail || j.error || 'Kaydedilemedi');
+  state.locGeo = null;                      // önbelleği düşür → harita tazelensin
+  loadGeoTable();
+  loadImageTable();
+  loadAgents();
+}
+
+function geoDelete(location) {
+  _geoBind();
+  _geoDelAd = location;
+  _umEl('geoDelDesc').innerHTML = `<b>${escapeHtml(location)}</b> lokasyonunun koordinatı silinecek.`;
+  _geoErr('geoDelError', '');
+  _umEl('geoDeleteOverlay')?.classList.add('open');
+}
+
+async function _geoSilOnay() {
+  const btn = _umEl('geoDelConfirm'); btn.disabled = true;
+  try {
+    const r = await fetch('/api/locations/geo/' + encodeURIComponent(_geoDelAd), { method: 'DELETE' });
+    if (!r.ok) throw new Error((await r.json()).detail || 'Silinemedi');
     state.locGeo = null;
+    _geoDelClose();
+    toast(`"${_geoDelAd}" koordinatı silindi.`, 'ok');
     loadGeoTable();
     loadImageTable();
     loadAgents();
-  } catch (err) { toast('Silinemedi: ' + err.message, 'hata'); }
+  } catch (err) { _geoErr('geoDelError', err.message); }
+  finally { btn.disabled = false; }
 }
 
 async function geoSeed() {

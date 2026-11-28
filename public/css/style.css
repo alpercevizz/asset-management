@@ -3948,6 +3948,15 @@ body.rp-tam-acik { overflow: hidden; }
 /* display:flex, [hidden] attribute'unun display:none'unu EZİYORDU → açıkça geri ver
    (hat atama modalında "telefon yok" uyarısı gizlenemiyordu). */
 .um-warn[hidden] { display: none; }
+/* Koordinat modalı: Enlem/Boylam yan yana, dar ekranda alt alta */
+.geo-ikili { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+/* input'un varsayılan min-width'i hücreyi genişletip Boylam'ı kartın dışına itiyordu */
+.geo-ikili > .um-f, .geo-ikili .um-field input { min-width: 0; width: 100%; }
+.geo-ikili + .geo-hint { margin-top: -6px; }
+@media (max-width: 420px) { .geo-ikili { grid-template-columns: 1fr; } }
+.geo-harita { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: 12.5px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.geo-harita:hover { text-decoration: underline; }
+.geo-harita[hidden] { display: none; }
 
 /* ═══ Temalı açılır liste (native <select> popup'ı yerine) ══════════════════ */
 .tsel { position: relative; }
