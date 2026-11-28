@@ -861,6 +861,10 @@ body.sidebar-collapsed .sidebar-footer { padding: 14px 0 0; }
   transition: box-shadow 0.22s, border-color 0.22s;
 }
 .card:hover { box-shadow: var(--shadow); }
+/* Kart içindeki temalı açılır liste açıkken kart onu kesmesin (overflow:hidden
+   seçenekleri kartın içine hapsediyordu — Yaşam Döngüsü formu). Listeyi alttaki
+   kartların üstüne çıkarmak için z-index. */
+.card:has(.tsel.open) { overflow: visible; position: relative; z-index: 20; }
 .card-header {
   display: flex; align-items: center; justify-content: space-between;
   padding: 18px 22px; border-bottom: 1px solid var(--border);

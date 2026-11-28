@@ -190,7 +190,8 @@ function identityOf(usernameOrDisplay, overrides = {}) {
     mfa_method: overrides.mfa_method || (overrides.mfa_verified === false ? 'YOK (bypass)' : 'TOTP (Authenticator)'),
   };
 }
-function listApprovers() { _ensure(); return _cache.filter(u => u.role === 'approver' || u.role === 'admin').map(u => u.display); }
+// display boşsa kullanıcı adına düş (aksi halde listede "undefined" görünüyordu)
+function listApprovers() { _ensure(); return _cache.filter(u => u.role === 'approver' || u.role === 'admin').map(u => u.display || u.username).filter(Boolean); }
 function hasRole(user, ...roles) { return user && roles.includes(user.role); }
 
 // ── Kullanıcı yönetimi (admin) — local hesaplar için CRUD ────────────────────
