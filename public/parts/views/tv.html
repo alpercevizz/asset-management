@@ -1,9 +1,17 @@
       <div class="view hidden" id="view-tv">
         <header class="tvx-head">
           <div class="tvx-brand">
-            <svg viewBox="0 0 64 64" fill="none" width="34" height="34">
-              <path d="M32 7 L57 54 H49.5 L32 21 L14.5 54 H7 Z" fill="url(#sbmg)"/>
-              <path d="M32 30 L44 54 H36.5 L32 44.5 L27.5 54 H20 Z" fill="url(#sbmg)" opacity=".55"/>
+            <!-- Kendi degradesi ŞART: kenar çubuğundaki #sbmg'ye referans veriyordu;
+                 TV tam ekranda kenar çubuğu display:none olunca degrade çizilmiyor,
+                 logo görünmez kalıyordu. -->
+            <svg viewBox="0 0 64 64" fill="none" width="34" height="34" aria-hidden="true">
+              <defs>
+                <linearGradient id="tvxmg" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#818cf8"/><stop offset="1" stop-color="#4f46e5"/>
+                </linearGradient>
+              </defs>
+              <path d="M32 7 L57 54 H49.5 L32 21 L14.5 54 H7 Z" fill="url(#tvxmg)"/>
+              <path d="M32 30 L44 54 H36.5 L32 44.5 L27.5 54 H20 Z" fill="url(#tvxmg)" opacity=".55"/>
             </svg>
             <span class="tvx-brand-txt">AssetMan<small>IT Varlık Zekâsı Platformu</small></span>
           </div>
